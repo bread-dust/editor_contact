@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "editor-contact-finder"
+version = "0.1.0"
+description = "Find public editorial, press, and outreach contacts for a domain."
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [{ name = "Artrix" }]
+dependencies = []
+
+[project.optional-dependencies]
+browser = ["playwright>=1.40"]
+
+[project.scripts]
+editor-contact = "editor_contact.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
