@@ -19,6 +19,7 @@ from .anti_bot import (
     parse_retry_after,
     set_cooldown,
 )
+from .ai import AIClient, classify_nav_links
 from .browser import BrowserUnavailable, PlaywrightFetcher
 from .core.config import (
     CRAWL_CONTACT_PATHS_FALLBACK,
@@ -45,12 +46,18 @@ class CrawlConfig:
     sitemap_url_limit: int = 120
     respect_robots: bool = True
     browser_fallback: bool = True
+    ai_nav: bool = False
+    ai_base_url: str = ""
+    ai_api_key: str = ""
+    ai_model: str = "gpt-4.1-mini"
+    ai_timeout: int = 30
 
 
 class Crawler:
     def __init__(self, config: Optional[CrawlConfig] = None) -> None:
         self.config = config or CrawlConfig()
         self._browser: Optional[PlaywrightFetcher] = None
+        self._ai_client: Optional[AIClient] = None
 
     def crawl(self, domain: str) -> List[Page]:
         pages: List[Page] = []
@@ -240,7 +247,27 @@ class Crawler:
             lowered = parsed.path.lower()
             if any(keyword in lowered for keyword in LINK_KEYWORDS):
                 links.append(absolute.split("#", 1)[0])
+        if self.config.ai_nav and len(links) < 3:
+            links.extend(self._ai_discover_links(page, domain))
         return unique_preserve_order(links)
+
+    def _ai_discover_links(self, page: Page, domain: str) -> List[str]:
+        client = self._get_ai_client()
+        if client is None:
+            return []
+        return classify_nav_links(domain, page.html, page.final_url or page.url, client)
+
+    def _get_ai_client(self) -> Optional[AIClient]:
+        if self._ai_client is None:
+            self._ai_client = AIClient(
+                api_key=self.config.ai_api_key,
+                base_url=self.config.ai_base_url,
+                model=self.config.ai_model,
+                timeout=self.config.ai_timeout,
+            )
+        if not self._ai_client.available:
+            return None
+        return self._ai_client
 
     def _seed_urls(self, domain: str, sitemap_urls: Optional[List[str]] = None) -> List[str]:
         urls = []

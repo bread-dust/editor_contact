@@ -2,6 +2,7 @@ import logging
 import time
 from typing import List
 
+from .ai import AIClient, review_contact_result
 from .core.config import AppConfig
 from .crawler import CrawlConfig, Crawler
 from .extractor import Extractor
@@ -18,6 +19,7 @@ class PipelineStage:
     OFFICIAL_EXTRACT = "official_extract"
     SEARCH_SUPPLEMENT = "search_supplement"
     SEARCH_OFFICIAL_RECRAWL = "search_official_recrawl"
+    AI_REVIEW = "ai_review"
     FINALIZE = "finalize"
 
 
@@ -57,6 +59,11 @@ class ContactResearchPipeline:
                 sitemap_url_limit=self.config.sitemap_url_limit,
                 respect_robots=self.config.respect_robots,
                 browser_fallback=self.config.browser_fallback,
+                ai_nav=self.config.ai_nav,
+                ai_base_url=self.config.ai_base_url,
+                ai_api_key=self.config.ai_api_key,
+                ai_model=self.config.ai_model,
+                ai_timeout=self.config.ai_timeout,
             )
         )
         try:
@@ -94,7 +101,7 @@ class ContactResearchPipeline:
             started,
             (
                 f"editorial_emails={len(result.editorial_emails)} "
-                f"pr_emails={len(result.pr_submission_emails)} people={len(result.people)}"
+                f"person_emails={len(result.person_emails)} people={len(result.people)}"
             ),
         )
         return result
@@ -135,6 +142,7 @@ class ContactResearchPipeline:
                 max_retries=self.config.max_retries,
                 respect_robots=self.config.respect_robots,
                 browser_fallback=self.config.browser_fallback,
+                ai_nav=False,
             )
         )
         pages = []
@@ -168,9 +176,29 @@ class ContactResearchPipeline:
 
     def _finalize(self, result: ContactResult, events: List[PipelineEvent]) -> None:
         started = time.time()
-        if not result.sources and not result.editorial_emails and not result.pr_submission_emails:
+        if not result.sources and not result.editorial_emails and not result.person_emails:
             result.notes.append("No confirmed public editorial or PR contact found.")
+        if self.config.ai_review:
+            self._review_with_ai(result, events)
         self._event(events, PipelineStage.FINALIZE, result.confidence.lower(), started, f"confidence={result.confidence}")
+
+    def _review_with_ai(self, result: ContactResult, events: List[PipelineEvent]) -> None:
+        started = time.time()
+        client = AIClient(
+            api_key=self.config.ai_api_key,
+            base_url=self.config.ai_base_url,
+            model=self.config.ai_model,
+            timeout=self.config.ai_timeout,
+        )
+        if not client.available:
+            self._event(events, PipelineStage.AI_REVIEW, "skipped", started, "not_configured")
+            return
+        review = review_contact_result(result, client)
+        if review:
+            result.ai_review = review
+            self._event(events, PipelineStage.AI_REVIEW, "ok", started, f"type={review.get('best_contact_type')}")
+        else:
+            self._event(events, PipelineStage.AI_REVIEW, "failed", started, "no_valid_review")
 
     def _event(
         self,

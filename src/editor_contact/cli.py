@@ -20,6 +20,7 @@ CSV_FIELDS = [
     "people_names",
     "people_roles",
     "editorial_emails",
+    "person_emails",
     "pr_submission_emails",
     "general_emails",
     "confidence",
@@ -31,6 +32,7 @@ CSV_FIELDS = [
     "pdf_sources",
     "sources",
     "source_types",
+    "ai_review",
     "notes",
     "pipeline",
     "error",
@@ -50,6 +52,12 @@ def main(argv: List[str] = None) -> int:
     parser.add_argument("--max-search-results", type=int, default=20, help="Maximum search clues per domain.")
     parser.add_argument("--ignore-robots", action="store_true", help="Do not apply robots.txt rules.")
     parser.add_argument("--no-browser", action="store_true", help="Disable optional Playwright browser fallback.")
+    parser.add_argument("--ai-nav", action="store_true", help="Use optional AI to classify same-domain navigation links.")
+    parser.add_argument("--ai-review", action="store_true", help="Use optional AI to review the final contact result.")
+    parser.add_argument("--ai-base-url", help="OpenAI-compatible AI base URL. Defaults to env/default Sub2API gateway.")
+    parser.add_argument("--ai-key", help="OpenAI-compatible AI API key. Prefer env vars for routine use.")
+    parser.add_argument("--ai-model", help="AI model for --ai-nav/--ai-review.")
+    parser.add_argument("--ai-timeout", type=int, help="AI request timeout in seconds.")
     parser.add_argument("--log-level", default="WARNING", help="Console log level: DEBUG, INFO, WARNING, ERROR.")
     parser.add_argument("--format", choices=["table", "json", "csv"], default="table", help="Output format.")
     parser.add_argument("--output", help="Write output to a file instead of stdout.")
@@ -108,6 +116,16 @@ def build_config(args) -> AppConfig:
     config.max_search_results = args.max_search_results
     config.respect_robots = not args.ignore_robots
     config.browser_fallback = not args.no_browser
+    config.ai_nav = args.ai_nav
+    config.ai_review = args.ai_review
+    if args.ai_base_url:
+        config.ai_base_url = args.ai_base_url
+    if args.ai_key:
+        config.ai_api_key = args.ai_key
+    if args.ai_model:
+        config.ai_model = args.ai_model
+    if args.ai_timeout:
+        config.ai_timeout = args.ai_timeout
     config.log_level = args.log_level
     return config
 
@@ -256,6 +274,7 @@ def result_to_csv_row(result: ContactResult) -> dict:
         "people_names": "; ".join(person.name for person in result.people),
         "people_roles": "; ".join(person.role for person in result.people),
         "editorial_emails": "; ".join(result.editorial_emails),
+        "person_emails": "; ".join(result.person_emails),
         "pr_submission_emails": "; ".join(result.pr_submission_emails),
         "general_emails": "; ".join(result.general_emails),
         "confidence": result.confidence,
@@ -267,6 +286,7 @@ def result_to_csv_row(result: ContactResult) -> dict:
         "pdf_sources": "; ".join(pdf_sources),
         "sources": "; ".join(source.url for source in result.sources),
         "source_types": "; ".join(sorted({source.source_type for source in result.sources})),
+        "ai_review": json.dumps(result.ai_review, ensure_ascii=False) if result.ai_review else "",
         "notes": "; ".join(result.notes),
         "pipeline": "; ".join(f"{event.stage}:{event.status}:{event.message}" for event in result.pipeline_events),
         "error": "",
@@ -289,9 +309,17 @@ def render_table(results) -> str:
             f"Contactability Score: {result.contactability_score}",
             f"Editor Name: {join_or_dash(result.editor_names)}",
             f"Editorial Email: {join_or_dash(result.editorial_emails)}",
-            f"PR / Submission Email: {join_or_dash(result.pr_submission_emails)}",
-            f"General Email: {join_or_dash(result.general_emails)}",
+            f"Person Email: {join_or_dash(result.person_emails)}",
         ]
+        if result.ai_review:
+            lines.append("AI Review:")
+            best_type = result.ai_review.get("best_contact_type", "-")
+            contacts = result.ai_review.get("best_contacts", [])
+            action = result.ai_review.get("recommended_next_action", "")
+            lines.append(f"  - Best Contact Type: {best_type}")
+            lines.append(f"  - Best Contacts: {join_or_dash(str(item) for item in contacts)}")
+            if action:
+                lines.append(f"  - Next Action: {action}")
         if result.people:
             lines.append("People:")
             for person in result.people[:12]:

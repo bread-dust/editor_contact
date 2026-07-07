@@ -16,6 +16,12 @@ class AppConfig:
     max_search_results: int = 20
     respect_robots: bool = True
     browser_fallback: bool = True
+    ai_nav: bool = False
+    ai_review: bool = False
+    ai_base_url: str = ""
+    ai_api_key: str = ""
+    ai_model: str = "gpt-4.1-mini"
+    ai_timeout: int = 30
     sitemap_fetch_limit: int = 8
     sitemap_url_limit: int = 120
     log_level: str = "WARNING"
@@ -29,6 +35,21 @@ class AppConfig:
             max_search_results=int(os.environ.get("EDITOR_CONTACT_MAX_SEARCH_RESULTS", "20")),
             respect_robots=os.environ.get("EDITOR_CONTACT_IGNORE_ROBOTS", "").lower() not in {"1", "true", "yes"},
             browser_fallback=os.environ.get("EDITOR_CONTACT_NO_BROWSER", "").lower() not in {"1", "true", "yes"},
+            ai_nav=os.environ.get("EDITOR_CONTACT_AI_NAV", "").lower() in {"1", "true", "yes"},
+            ai_review=os.environ.get("EDITOR_CONTACT_AI_REVIEW", "").lower() in {"1", "true", "yes"},
+            ai_base_url=(
+                os.environ.get("EDITOR_CONTACT_AI_BASE_URL")
+                or os.environ.get("OPENAI_BASE_URL")
+                or "http://8.135.23.5:8080"
+            ),
+            ai_api_key=(
+                os.environ.get("EDITOR_CONTACT_AI_KEY")
+                or os.environ.get("OPENAI_API_KEY")
+                or os.environ.get("SUB2API_KEY")
+                or ""
+            ),
+            ai_model=os.environ.get("EDITOR_CONTACT_AI_MODEL", "gpt-4.1-mini"),
+            ai_timeout=int(os.environ.get("EDITOR_CONTACT_AI_TIMEOUT", "30")),
             sitemap_fetch_limit=int(os.environ.get("EDITOR_CONTACT_SITEMAP_FETCH_LIMIT", "8")),
             sitemap_url_limit=int(os.environ.get("EDITOR_CONTACT_SITEMAP_URL_LIMIT", "120")),
             log_level=os.environ.get("EDITOR_CONTACT_LOG_LEVEL", "WARNING"),

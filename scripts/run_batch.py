@@ -18,6 +18,8 @@ def main(argv=None):
     parser.add_argument("--timeout", type=int, default=5)
     parser.add_argument("--max-search-results", type=int, default=12)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--ai-nav", action="store_true")
+    parser.add_argument("--ai-review", action="store_true")
     parser.add_argument("--no-progress", action="store_true", help="Disable terminal progress animation.")
     args = parser.parse_args(argv)
 
@@ -61,6 +63,8 @@ def run_one(domain, args):
     config.timeout = args.timeout
     config.max_retries = 1
     config.browser_fallback = not args.no_browser
+    config.ai_nav = args.ai_nav
+    config.ai_review = args.ai_review
     config.max_search_results = args.max_search_results
     try:
         result = ContactResearchPipeline(config).run(domain)

@@ -33,6 +33,7 @@ class ContactResult:
     domain: str
     editor_names: List[str] = field(default_factory=list)
     editorial_emails: List[str] = field(default_factory=list)
+    person_emails: List[str] = field(default_factory=list)
     pr_submission_emails: List[str] = field(default_factory=list)
     general_emails: List[str] = field(default_factory=list)
     people: List[Person] = field(default_factory=list)
@@ -40,6 +41,7 @@ class ContactResult:
     confidence: str = "Low"
     evidence_confidence: str = "Low"
     contactability_score: int = 0
+    ai_review: Dict[str, object] = field(default_factory=dict)
     notes: List[str] = field(default_factory=list)
     pipeline_events: List[PipelineEvent] = field(default_factory=list)
 
@@ -48,6 +50,7 @@ class ContactResult:
             "domain": self.domain,
             "editor_names": self.editor_names,
             "editorial_emails": self.editorial_emails,
+            "person_emails": self.person_emails,
             "pr_submission_emails": self.pr_submission_emails,
             "general_emails": self.general_emails,
             "people": [person.__dict__ for person in self.people],
@@ -55,6 +58,7 @@ class ContactResult:
             "confidence": self.confidence,
             "evidence_confidence": self.evidence_confidence,
             "contactability_score": self.contactability_score,
+            "ai_review": self.ai_review,
             "notes": self.notes,
             "pipeline_events": [event.__dict__ for event in self.pipeline_events],
         }

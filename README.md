@@ -58,6 +58,26 @@ python3 -m editor_contact example.com --no-browser
 python3 -m editor_contact example.com --log-level INFO
 ```
 
+可选 AI 增强默认关闭。启用前设置 OpenAI-compatible / Sub2API 配置：
+
+```bash
+export EDITOR_CONTACT_AI_KEY="..."
+export EDITOR_CONTACT_AI_BASE_URL="http://8.135.23.5:8080"
+export EDITOR_CONTACT_AI_MODEL="gpt-4.1-mini"
+```
+
+规则找不到足够高价值页面时，用 AI 判断同域导航链接：
+
+```bash
+python3 -m editor_contact example.com --ai-nav
+```
+
+对最终联系人结果做 AI 复核，并输出建议联系路径：
+
+```bash
+python3 -m editor_contact example.com --ai-review --format json
+```
+
 忽略 `robots.txt`：
 
 ```bash
@@ -75,6 +95,7 @@ src/editor_contact/
     logging_config.py  # 控制台 + rotating file 日志
   anti_bot.py          # 请求头、阻断页判断、429 冷却
   browser.py           # 可选 Playwright 渲染兜底
+  ai.py                # 可选 AI 导航识别和结果复核
   crawler.py           # robots/sitemap/官方页面抓取
   extractor.py         # 联系人、邮箱、角色线索提取
   search.py            # 搜索引擎补充
@@ -92,7 +113,7 @@ src/editor_contact/
 1. `site:domain ...` 得到的官网 HTML URL 会进入 `official_search_result`，再回灌给 crawler 抓正文。
 2. LinkedIn、ZoomInfo、Trustpilot、目录站等会作为第三方弱证据，只贡献职位/人名线索，不直接贡献邮箱。
 3. PDF 会保留为 `pdf` 来源，适合从标题/摘要里辅助判断媒体包或 press kit。
-4. 如果官网搜索结果已经出现强信号，比如 `editor@`、`press@`、`media contact`，会减少第三方搜索，降低噪声和成本。
+4. 如果官网搜索结果已经出现强信号，比如 `editor@`、`editorial@`、具体人邮箱或编辑姓名，会减少第三方搜索，降低噪声和成本。
 5. 搜索结果会缓存到 `data/search_cache.jsonl`，重复跑同一 query 时优先读取缓存。
 6. pipeline 会记录搜索 provider、query 数、cache hit/miss、官网候选、弱证据和 LinkedIn 候选数量。
 
@@ -115,6 +136,41 @@ export BING_SEARCH_KEY="..."
 ```bash
 export SERPER_API_KEY="..."
 ```
+
+## 可选 AI 增强
+
+AI 功能只作为兜底和复核，不替代公开页面证据：
+
+- `--ai-nav`：当规则关键词只能发现很少内部链接时，把同域导航链接交给 AI 分类，补充非英文 Contact / About / 投稿 / 广告合作页面。
+- `--ai-review`：对最终输出做结构化复核，生成 `ai_review`，包含最佳联系类型、推荐联系人、下一步动作和风险提示。
+- 未设置 `EDITOR_CONTACT_AI_KEY` / `OPENAI_API_KEY` / `SUB2API_KEY` 时，AI 阶段会自动跳过。
+
+可用环境变量：
+
+- `EDITOR_CONTACT_AI_KEY`
+- `EDITOR_CONTACT_AI_BASE_URL`
+- `EDITOR_CONTACT_AI_MODEL`
+- `EDITOR_CONTACT_AI_TIMEOUT`
+
+## 人名和编辑线索提取
+
+提取器优先使用结构化、低噪声来源，再用文本窗口兜底：
+
+1. JSON-LD / schema.org：解析 `Person`、`Article.author`、`Article.editor`、`reviewedBy`、`contributor` 等结构化字段。
+2. Meta author：解析 `<meta name="author">`、`article:author`、`parsely-author`、`twitter:creator`。
+3. HTML 结构块：扫描 class/id/itemprop/itemtype 中包含 author、byline、editor、masthead、staff、team、person、profile 的块。
+4. 文本兜底：当页面正文出现 Managing Editor、Senior Editor、Author、Reviewed by 等角色词时，在附近文本里提取姓名。
+
+默认只保留更适合外联的人或编辑线索：
+
+- `person_emails`：具体人邮箱，如 `jane.smith@example.com`。
+- `editorial_emails`：编辑/投稿相关邮箱，如 `editor@`、`editorial@`、`submissions@`。
+- `editor_names` / `people`：编辑、作者、内容负责人等姓名和角色。
+
+通用邮箱和部门邮箱默认不作为主要结果：
+
+- `info@`、`contact@`、`support@`、`hello@`
+- `press@`、`media@`、`pr@`、`advertise@`、`partnerships@`
 
 ## 爬虫和反阻断机制
 
@@ -140,8 +196,9 @@ export SERPER_API_KEY="..."
 - `people_names`
 - `people_roles`
 - `editorial_emails`
-- `pr_submission_emails`
-- `general_emails`
+- `person_emails`
+- `pr_submission_emails`（兼容旧输出；默认不再收集 PR/合作/广告部门邮箱）
+- `general_emails`（兼容旧输出；`info@`、`contact@`、`support@` 等通用邮箱默认不作为主要结果）
 - `evidence_confidence`
 - `contactability_score`
 - `official_sources`
@@ -151,6 +208,7 @@ export SERPER_API_KEY="..."
 - `people`
 - `sources`
 - `source_types`
+- `ai_review`
 - `confidence`
 - `notes`
 - `pipeline_events`
@@ -159,12 +217,12 @@ export SERPER_API_KEY="..."
 
 - `High`：官网 Contact/About/Team/Press/Author 页面直接确认相关姓名或邮箱。
 - `Medium`：官网页面出现弱相关上下文，或搜索结果指向官方页面。
-- `Low`：只来自第三方目录、LinkedIn 摘要、搜索摘要，或只有通用邮箱。
+- `Low`：只来自第三方目录、LinkedIn 摘要、搜索摘要，或没有可确认的编辑/具体人线索。
 
 另外还会输出：
 
 - `evidence_confidence`：证据来源本身的可信度。
-- `contactability_score`：0-100 的可联系程度，编辑邮箱、PR 邮箱、通用邮箱、编辑姓名和官网证据都会加分。
+- `contactability_score`：0-100 的可联系程度，编辑邮箱、具体人邮箱、编辑姓名和官网证据都会加分。`info@`、`contact@`、`support@`、`press@`、`media@`、`advertise@` 等通用/部门邮箱默认不加分，也不会作为主要联系人输出。
 
 ## 注意
 

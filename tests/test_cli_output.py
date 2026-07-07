@@ -11,8 +11,9 @@ class CliOutputTest(unittest.TestCase):
             domain="example.com",
             editor_names=["Jane Smith"],
             editorial_emails=["editor@example.com"],
-            pr_submission_emails=["press@example.com"],
-            general_emails=["info@example.com"],
+            person_emails=["jane.smith@example.com"],
+            pr_submission_emails=[],
+            general_emails=[],
             people=[Person(name="Jane Smith", role="Managing Editor", source_url="https://example.com/about", confidence="High")],
             sources=[
                 Source(url="https://example.com/about", source_type="official"),
@@ -22,6 +23,13 @@ class CliOutputTest(unittest.TestCase):
             confidence="High",
             evidence_confidence="High",
             contactability_score=100,
+            ai_review={
+                "best_contact_type": "editorial",
+                "best_contacts": ["editor@example.com"],
+                "recommended_next_action": "Use the editor email.",
+                "manual_review_needed": False,
+                "risk_notes": [],
+            },
         )
 
         row = result_to_csv_row(result)
@@ -31,6 +39,8 @@ class CliOutputTest(unittest.TestCase):
         self.assertIn("linkedin.com", row["linkedin_sources"])
         self.assertIn("media-kit.pdf", row["pdf_sources"])
         self.assertIn("Jane Smith", row["people_names"])
+        self.assertIn("jane.smith@example.com", row["person_emails"])
+        self.assertIn("editorial", row["ai_review"])
 
     def test_progress_is_enabled_for_macos_tty(self):
         class TtyStream:
